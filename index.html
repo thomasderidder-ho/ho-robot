@@ -1,0 +1,167 @@
+<!DOCTYPE html>
+<html lang="nl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<title>Robot besturen</title>
+<link href="https://fonts.googleapis.com/css2?family=Fredoka:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+/* VOICE: speelgoed-afstandsbediening, groot en duidelijk, bijna zonder woorden
+   IDEA: een kartonnen afstandsbediening met één grote stuurknop
+   PICTURE: de joystick zelf, zo groot als de duim het toelaat
+   COLOUR and TYPE: kraft en crème, turkoois voor rijden, vermiljoen voor het gereedschap, karmijn voor STOP; Fredoka
+   LAYOUT: staand, kolom: verbinding, joystick, gereedschap en licht, STOP onderaan */
+:root{--creme:#EFE3CF;--wit:#F4F0E6;--kraft:#C69C6D;--turk:#3FA7A1;--verm:#E9542F;--inkt:#2B2B2B;--karm:#C8102E;--zacht:#E6D7BE}
+*{box-sizing:border-box;min-width:0;-webkit-tap-highlight-color:transparent}
+html,body{margin:0;height:100%}
+body{background:var(--creme);color:var(--inkt);font:17px/1.4 Fredoka,system-ui,sans-serif;display:flex;flex-direction:column;align-items:center;padding:max(10px,env(safe-area-inset-top)) 14px max(12px,env(safe-area-inset-bottom));user-select:none;-webkit-user-select:none;overflow:hidden;touch-action:none}
+.kop{width:100%;max-width:460px;display:flex;align-items:center;gap:10px}
+.kop h1{font-size:22px;font-weight:600;margin:0;flex:1}
+button{font:inherit;color:inherit;border:0;border-radius:14px;min-height:52px;padding:0 16px;background:var(--wit);box-shadow:0 4px 0 rgba(43,43,43,.25);touch-action:manipulation}
+button:active,button.aan{transform:translateY(3px);box-shadow:0 1px 0 rgba(43,43,43,.25)}
+#verbind{background:var(--turk);color:#fff;font-weight:600}
+#status{width:100%;max-width:460px;font-size:15px;margin:6px 0 4px;min-height:21px}
+.stip{display:inline-block;width:11px;height:11px;border-radius:50%;background:#aaa;margin-right:6px;vertical-align:middle}
+.stip.ok{background:#43A047}.stip.bezig{background:#FDD835}
+.pad{position:relative;width:min(84vw,46vh,380px);aspect-ratio:1;border-radius:50%;background:var(--kraft);box-shadow:inset 0 0 0 10px rgba(43,43,43,.12),0 6px 0 rgba(43,43,43,.2);margin:8px 0 12px;flex:none}
+.pad::before,.pad::after{content:"";position:absolute;background:rgba(43,43,43,.15);border-radius:3px}
+.pad::before{left:50%;top:12%;bottom:12%;width:4px;margin-left:-2px}.pad::after{top:50%;left:12%;right:12%;height:4px;margin-top:-2px}
+.knop{position:absolute;left:50%;top:50%;width:34%;aspect-ratio:1;margin:-17% 0 0 -17%;border-radius:50%;background:var(--turk);box-shadow:0 6px 0 rgba(43,43,43,.3);z-index:1}
+.pad.uit{opacity:.45}
+.pijl{position:absolute;font-size:22px;color:rgba(43,43,43,.5);z-index:0}
+.rij{width:100%;max-width:460px;display:grid;grid-template-columns:1fr 1fr 1fr;gap:10px;margin:4px 0}
+.rij button{font-size:16px}
+.gered{background:var(--verm);color:#fff;font-weight:500;font-size:14px!important;line-height:1.1;padding:4px 6px}
+.licht{display:flex;gap:8px;justify-content:center;width:100%;max-width:460px;margin:6px 0}
+.licht button{min-width:44px;width:44px;min-height:44px;padding:0;border-radius:50%}
+.snel{width:100%;max-width:460px;display:flex;gap:8px;margin:4px 0}
+.snel button{flex:1;min-height:44px;font-size:15px}
+.snel button[aria-pressed=true]{background:var(--inkt);color:var(--wit)}
+#stop{width:100%;max-width:460px;margin-top:auto;min-height:64px;background:var(--karm);color:#fff;font-weight:600;font-size:24px}
+.uitleg{width:100%;max-width:460px;font-size:14px;background:var(--zacht);border-radius:12px;padding:10px 12px;margin:6px 0;display:none}
+.uitleg.toon{display:block}
+.klein{font-size:13px;opacity:.8}
+</style>
+</head>
+<body>
+<div class="kop"><h1>Robot besturen</h1><button id="verbind">Verbind</button></div>
+<div id="status"><span class="stip" id="stip"></span><span id="statustekst">Niet verbonden</span></div>
+<div class="uitleg" id="geenble">Deze browser kan geen Bluetooth gebruiken. Op de iPhone: open deze pagina in de app <b>WebBLE</b>. Op de Mac: Chrome of Edge.</div>
+<div class="uitleg" id="hulp">Eerst één keer op de Mac: plak het <b>bestuurprogramma</b> (Robotlab → Naar de robot) in code.pybricks.com en klik ▶. Daarna blijft het op de hub. Druk op <b>Verbind</b>, kies de hub, en druk op <b>Start</b>.</div>
+<div class="pad uit" id="pad" aria-label="Stuurknop: duw omhoog om vooruit te rijden, opzij om te draaien">
+  <span class="pijl" style="left:50%;top:4%;transform:translateX(-50%)">▲</span>
+  <span class="pijl" style="left:50%;bottom:4%;transform:translateX(-50%)">▼</span>
+  <span class="pijl" style="left:5%;top:50%;transform:translateY(-50%)">◀</span>
+  <span class="pijl" style="right:5%;top:50%;transform:translateY(-50%)">▶</span>
+  <div class="knop" id="knop"></div>
+</div>
+<div class="snel" role="group" aria-label="Snelheid">
+  <button data-snel="0.35" aria-pressed="true">Traag</button>
+  <button data-snel="0.65" aria-pressed="false">Normaal</button>
+  <button data-snel="1" aria-pressed="false">Snel</button>
+</div>
+<div class="rij">
+  <button class="gered" id="g_links" aria-label="Gereedschap linksom"><span style="font-size:22px">⟲</span><br>gereedschap</button>
+  <button id="start">▶ Start</button>
+  <button class="gered" id="g_rechts" aria-label="Gereedschap rechtsom"><span style="font-size:22px">⟳</span><br>gereedschap</button>
+</div>
+<div class="licht" role="group" aria-label="Lichtje">
+  <button data-licht="RED" style="background:#E53935" aria-label="rood"></button>
+  <button data-licht="GREEN" style="background:#43A047" aria-label="groen"></button>
+  <button data-licht="BLUE" style="background:#1E88E5" aria-label="blauw"></button>
+  <button data-licht="YELLOW" style="background:#FDD835" aria-label="geel"></button>
+  <button data-licht="WHITE" style="background:#fff" aria-label="wit"></button>
+  <button data-licht="NONE" aria-label="uit" style="font-size:13px">uit</button>
+</div>
+<button id="stop">■ STOP</button>
+<p class="klein" id="voet">Max. snelheid 400 mm/s, draaien 180°/s. Laat je los, dan stopt de robot.</p>
+
+<script>
+{
+  // Pybricks BLE-profiel: dienst en commando/gebeurtenis-kenmerk (uit de Pybricks-referentiecode; [I] niet getest op deze hub).
+  const DIENST = 'c5f50001-8280-46da-89f4-6d8051e4aeef', KENMERK = 'c5f50002-8280-46da-89f4-6d8051e4aeef';
+  const MAX_V = 400, MAX_T = 180;
+  const $ = (id) => document.getElementById(id);
+  let toestel = null, kenmerk = null, schrijft = Promise.resolve(), wachtend = null, factor = 0.35, programmaLoopt = false;
+
+  const heeftBLE = !!(navigator.bluetooth && navigator.bluetooth.requestDevice);
+  if (!heeftBLE) $('geenble').classList.add('toon'); else $('hulp').classList.add('toon');
+
+  function status(t, soort) { $('statustekst').textContent = t; $('stip').className = 'stip' + (soort ? ' ' + soort : ''); }
+
+  // ---- schrijven: één tegelijk; van de joystick telt enkel de laatste waarde ----
+  function schrijfBytes(bytes) {
+    if (!kenmerk) return Promise.resolve();
+    const data = new Uint8Array(bytes);
+    schrijft = schrijft.then(() => (kenmerk.writeValueWithResponse ? kenmerk.writeValueWithResponse(data) : kenmerk.writeValue(data))).catch(e => { console.warn(e); });
+    return schrijft;
+  }
+  function stuur(regel) { const b = [0x06]; for (const c of regel + '\n') b.push(c.charCodeAt(0)); return schrijfBytes(b); }
+  let bezigMetRij = false;
+  function stuurRij(regel) { // joystick: laatste waarde wint
+    wachtend = regel; if (bezigMetRij) return;
+    bezigMetRij = true;
+    (async () => { while (wachtend) { const r = wachtend; wachtend = null; await stuur(r); } bezigMetRij = false; })();
+  }
+
+  // ---- verbinden ----
+  $('verbind').onclick = async () => {
+    if (!heeftBLE) return;
+    if (toestel && toestel.gatt.connected) { toestel.gatt.disconnect(); return; }
+    try {
+      status('Hub zoeken …', 'bezig');
+      toestel = await navigator.bluetooth.requestDevice({ filters: [{ services: [DIENST] }] });
+      toestel.addEventListener('gattserverdisconnected', () => { kenmerk = null; status('Verbinding verbroken', ''); $('verbind').textContent = 'Verbind'; $('pad').classList.add('uit'); });
+      const srv = await toestel.gatt.connect();
+      const dienst = await srv.getPrimaryService(DIENST);
+      kenmerk = await dienst.getCharacteristic(KENMERK);
+      await kenmerk.startNotifications();
+      kenmerk.addEventListener('characteristicvaluechanged', (e) => {
+        const v = e.target.value; if (!v || !v.byteLength) return;
+        if (v.getUint8(0) === 0 && v.byteLength >= 5) { const f = v.getUint32(1, true); programmaLoopt = !!(f & (1 << 6)); toonStatus(); }
+      });
+      $('verbind').textContent = 'Los';
+      $('pad').classList.remove('uit');
+      toonStatus();
+    } catch (e) {
+      status(e && e.name === 'NotFoundError' ? 'Geen hub gekozen' : 'Verbinden lukte niet: ' + (e && e.message || e), '');
+    }
+  };
+  function toonStatus() { if (!kenmerk) return; $('start').textContent = programmaLoopt ? '■ Programma' : '▶ Start'; status('Verbonden met ' + (toestel.name || 'de hub') + (programmaLoopt ? ' · programma loopt' : ' · druk op Start'), programmaLoopt ? 'ok' : 'bezig'); }
+  $('start').onclick = () => { if (!kenmerk) return; if (programmaLoopt) { schrijfBytes([0x00]); } else schrijfBytes([0x01]); };
+
+  // ---- joystick ----
+  const pad = $('pad'), knop = $('knop');
+  let actief = null, laatst = '';
+  function zet(e) {
+    const r = pad.getBoundingClientRect(), cx = r.left + r.width / 2, cy = r.top + r.height / 2, R = r.width / 2 * 0.62;
+    let dx = (e.clientX - cx) / R, dy = (e.clientY - cy) / R; const l = Math.hypot(dx, dy); if (l > 1) { dx /= l; dy /= l; }
+    knop.style.transform = 'translate(' + (dx * R) + 'px,' + (dy * R) + 'px)';
+    const dood = (x) => Math.abs(x) < 0.12 ? 0 : x;
+    const v = Math.round(-dood(dy) * MAX_V * factor), t = Math.round(dood(dx) * MAX_T * factor);
+    const regel = 'd ' + v + ' ' + t;
+    if (regel !== laatst) { laatst = regel; stuurRij(regel); }
+  }
+  pad.addEventListener('pointerdown', (e) => { if (!kenmerk) return; actief = e.pointerId; pad.setPointerCapture(e.pointerId); zet(e); });
+  pad.addEventListener('pointermove', (e) => { if (e.pointerId === actief) zet(e); });
+  const los = (e) => { if (e.pointerId !== actief) return; actief = null; knop.style.transform = ''; laatst = 'd 0 0'; stuurRij('d 0 0'); };
+  pad.addEventListener('pointerup', los); pad.addEventListener('pointercancel', los);
+  // hartslag: zolang je stuurt, herhaal de laatste waarde (de hub stopt na 0,7 s stilte)
+  setInterval(() => { if (actief != null && laatst && laatst !== 'd 0 0') stuurRij(laatst); }, 250);
+
+  // ---- gereedschap: vasthouden = draaien ----
+  function vasthouden(id, kracht) {
+    const b = $(id); let tik = null;
+    const aan = (e) => { if (!kenmerk) return; e.preventDefault(); b.classList.add('aan'); const p = Math.round(kracht * Math.max(0.5, factor)); stuur('g ' + p); tik = setInterval(() => stuur('g ' + p), 300); };
+    const uit = () => { if (!tik) return; clearInterval(tik); tik = null; b.classList.remove('aan'); stuur('g 0'); };
+    b.addEventListener('pointerdown', aan); b.addEventListener('pointerup', uit); b.addEventListener('pointercancel', uit); b.addEventListener('pointerleave', uit);
+  }
+  vasthouden('g_links', -100); vasthouden('g_rechts', 100);
+
+  document.querySelectorAll('[data-licht]').forEach(b => b.onclick = () => stuur('l ' + b.dataset.licht));
+  document.querySelectorAll('[data-snel]').forEach(b => b.onclick = () => { factor = +b.dataset.snel; document.querySelectorAll('[data-snel]').forEach(x => x.setAttribute('aria-pressed', String(x === b))); });
+  $('stop').onclick = () => { wachtend = null; stuur('s'); };
+}
+</script>
+</body>
+</html>
